@@ -3,9 +3,10 @@ import type { Nav, Signals } from "./types";
 import { automationGlobals, cdp, detachedWindow, iframeView, webdriverTampered } from "./probes/automation";
 import {
   canvasNoise, cpuArch, fontBits, glExtension, glRenderer, highEntropy, media, permsGranted,
-  platformAPIs, pluginInfo, scrollbarWidth, textDelta, timerStep, webgpuFallback,
+  platformAPIs, pluginInfo, scrollbarWidth, textDelta, timeout, timerStep, webgpuFallback,
 } from "./probes/device";
 import { engineName, tampered } from "./probes/lies";
+import { extra as consistency } from "./probes/extra";
 
 export function collect(): Promise<Signals> {
   var n = navigator as Nav, uad = n.userAgentData, w = window as any;
@@ -63,16 +64,26 @@ export function collect(): Promise<Signals> {
     loc_: (function () { try { return Intl.DateTimeFormat().resolvedOptions().locale || ""; } catch (e) { return ""; } })(),
     proc_: typeof w.process === "object" && w.process !== null && !!w.process.versions,
     brave_: typeof n.brave === "object",
+    ddg_: typeof n.duckduckgo === "object",
+    pdf_: typeof n.pdfViewerEnabled === "boolean" ? n.pdfViewerEnabled : null,
     tzo_: (function (): [number, number] { var y = new Date().getFullYear(); return [new Date(y, 0, 1, 12).getTimezoneOffset(), new Date(y, 6, 1, 12).getTimezoneOffset()]; })(),
     wdtype_: typeof n.webdriver,
   };
   var extra = Promise.all([permsGranted().then(function (k) { s.perms_ = k; }),
                            webgpuFallback().then(function (fb) { s.gpufb_ = fb; }),
-                           highEntropy(uad).then(function (h) { s.he_ = h; })]);
+                           highEntropy(uad).then(function (h) { s.he_ = h; }),
+                           consistency().then(function (x) { s.x_ = x; })]);
   if (w.Notification && n.permissions && n.permissions.query) {
-    return Promise.all([extra, n.permissions.query({ name: "notifications" }).then(function (p) {
-      s.ntf_ = Notification.permission === "denied" && p.state === "prompt";
+    return Promise.all([extra, Promise.race([n.permissions.query({ name: "notifications" }), timeout<null>(1500)]).then(function (p) {
+      s.ntf_ = !!p && Notification.permission === "denied" && p.state === "prompt";
     }, function () {})]).then(function () { return s; });
   }
   return extra.then(function () { return s; });
+}
+
+// The signals the per-token probe program folds into its answer; Go builds
+// the same string (Signals.BindString).
+export function bindOf(s: Signals): string {
+  return [s.ua_, s.glr_, s.glh_, s.tz_, s.langs_.join(","), s.hwc_, s.scr_[0] + "x" + s.scr_[1],
+          s.outer_[0] + "x" + s.outer_[1], s.evl_, s.pl_, s.mtp_, s.loc_, s.arch_, s.eng_].join("|");
 }

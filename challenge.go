@@ -86,6 +86,18 @@ func New(seed []byte) (*Build, error) {
 	return b, nil
 }
 
+// Keys lists every payload key the script can send, without the trailing "_".
+func Keys() ([]string, error) {
+	names, err := payloadKeys()
+	if err != nil {
+		return nil, err
+	}
+	for i, n := range names {
+		names[i] = strings.TrimSuffix(n, "_")
+	}
+	return names, nil
+}
+
 // payloadKeys lists the properties the script sends, as esbuild sees them.
 func payloadKeys() ([]string, error) {
 	res := api.Transform(source, api.TransformOptions{Loader: api.LoaderJS, MangleProps: keyPattern, ReserveProps: "^__.*__$", MangleCache: map[string]any{}})
@@ -134,22 +146,38 @@ func (b *Build) Decode(body []byte) ([]byte, error) {
 	if err := d.Decode(&v); err != nil {
 		return nil, err
 	}
-	return json.Marshal(b.rename(v))
+	return json.Marshal(rename(v, b.keys))
 }
 
-func (b *Build) rename(v any) any {
+// Encode rewrites a submission with plain key names to what this build's
+// script would send, for a server checking itself end to end.
+func (b *Build) Encode(plain []byte) ([]byte, error) {
+	shipped := make(map[string]string, len(b.keys))
+	for s, p := range b.keys {
+		shipped[p] = s
+	}
+	d := json.NewDecoder(bytes.NewReader(plain))
+	d.UseNumber()
+	var v any
+	if err := d.Decode(&v); err != nil {
+		return nil, err
+	}
+	return json.Marshal(rename(v, shipped))
+}
+
+func rename(v any, keys map[string]string) any {
 	switch t := v.(type) {
 	case map[string]any:
 		out := make(map[string]any, len(t))
 		for k, x := range t {
-			if plain, ok := b.keys[k]; ok {
-				out[plain] = b.rename(x)
+			if to, ok := keys[k]; ok {
+				out[to] = rename(x, keys)
 			}
 		}
 		return out
 	case []any:
 		for i := range t {
-			t[i] = b.rename(t[i])
+			t[i] = rename(t[i], keys)
 		}
 	}
 	return v

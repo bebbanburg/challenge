@@ -16,6 +16,7 @@ export interface WorkerView {
   tz_: string;
   glh_: string;
   gl_: string;
+  rs_: string;
 }
 
 export interface IframeView {
@@ -23,6 +24,36 @@ export interface IframeView {
   wd_: boolean;
   plat_: string;
   tz_?: string;
+  langs_?: string[];
+  hwc_?: number;
+  brands_?: string;
+}
+
+// Checks from probes/extra.ts, judged in Go (score.go, extra.go).
+export interface Extra {
+  tzd_: number | null;
+  tzn_: number;
+  lc_: [number | null, boolean | null] | null;
+  ws_: number | null;
+  atx_: [string, boolean] | null;
+  ig_: string[] | null;
+  dg_: string[];
+  sd_: string[];
+  doc_: boolean;
+  jug_: boolean | null;
+  ext_: boolean | null;
+  inner_: [number, number];
+  dpr_: number;
+  vc_: [number, number, number] | null;
+  shd_: { r_: string | null; t_: string | null } | null;
+  cdpn_: boolean;
+  rt_: boolean;
+  lg1_: boolean;
+  fw_: number[];
+  fm_: number;
+  ha_: string[];
+  asp_: boolean;
+  ag_: string[];
 }
 
 export interface Fonts {
@@ -45,6 +76,41 @@ export interface HighEntropy {
   arch_: string;
   bits_: string;
   fvl_: Brand[];
+}
+
+// The Continue press. cx and cy are CSS pixels from the button's centre.
+export interface Activation {
+  k_: number;
+  tr_: number;
+  hid_: number;
+  t_: number;
+  u_: number;
+  pt_?: number;
+  x_?: number;
+  y_?: number;
+  cx_?: number;
+  cy_?: number;
+  w_?: number;
+  h_?: number;
+  sox_?: number;
+  soy_?: number;
+  cw_?: number;
+  ch_?: number;
+  pr_?: number;
+}
+
+export interface Behavior {
+  v_: number;
+  res_: number;
+  now_: number;
+  vis_: number;
+  last_: number;
+  us_: number;
+  env_: number[];
+  n_: number[];
+  m_: number[][];
+  k_: number[][];
+  a_: Activation | null;
 }
 
 export interface Signals {
@@ -94,6 +160,8 @@ export interface Signals {
   loc_: string;
   proc_: boolean;
   brave_: boolean;
+  ddg_: boolean;
+  pdf_: boolean | null;
   tzo_: [number, number];
   wdtype_: string;
   perms_?: number;
@@ -103,11 +171,17 @@ export interface Signals {
   aerr_?: boolean;
   inp_?: boolean;
   act_?: boolean;
+  bh_?: Behavior;
+  rs_?: string;
+  css_?: string;
+  x_?: Extra;
+  tm_?: number[];
 }
 
 export interface Submission {
   t_: string;
   c_: string;
+  k_: string;
   s_: Signals;
   p_: string;
 }
@@ -128,6 +202,8 @@ export type Nav = Navigator & {
   };
   hid?: unknown;
   brave?: unknown;
+  duckduckgo?: unknown;
+  pdfViewerEnabled?: unknown;
   buildID?: unknown;
   oscpu?: unknown;
 };

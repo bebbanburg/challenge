@@ -80,6 +80,12 @@ export function iframeView(): IframeView | null {
     var cw = f.contentWindow as any, n = cw.navigator as Navigator;
     var v: IframeView = { ua_: n.userAgent, wd_: !!n.webdriver, plat_: n.platform || "" };
     try { v.tz_ = cw.Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) {}
+    try { v.langs_ = Array.prototype.slice.call(n.languages || []); } catch (e) {}
+    try { v.hwc_ = n.hardwareConcurrency || 0; } catch (e) {}
+    try {
+      var u = (n as any).userAgentData;
+      v.brands_ = u ? u.brands.map(function (b: { brand: string; version: string }) { return b.brand + "/" + b.version; }).join(",") : "";
+    } catch (e) {}
     f.remove();
     return v;
   } catch (e) { return null; }

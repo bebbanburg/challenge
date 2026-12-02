@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -50,7 +51,7 @@ func TestSeededBuild(t *testing.T) {
 	if regexp.MustCompile(`\b\w+_:`).MatchString(a.JS) {
 		t.Fatal("a payload key kept its underscore")
 	}
-	if !strings.Contains(a.JS, "CreepJS") {
+	if !strings.Contains(a.JS, "CreepJS") || strings.Count(a.JS, "Cap, https://github.com/tiagozip/cap") != 2 {
 		t.Fatal("license comment dropped")
 	}
 
@@ -92,3 +93,31 @@ func TestBuildParses(t *testing.T) {
 }
 
 func mustMarshal(v any) []byte { b, _ := json.Marshal(v); return b }
+
+// Encode is Decode's inverse for everything a build ships, nested keys
+// included, and its output reads as that build's and no other's.
+func TestEncodeRoundTrip(t *testing.T) {
+	a, _ := New([]byte("seed-a"))
+	b, _ := New([]byte("seed-b"))
+	plain := `{"t":"tok","c":"7","k":"key","p":"1","s":{"ua":"x","brands":[{"brand":"B","version":"1"}],"w":{"hwc":4},"x":{"fw":[1.5,2]}}}`
+	enc, err := a.Encode([]byte(plain))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(enc), `"ua"`) || strings.Contains(string(enc), `"brand"`) {
+		t.Fatalf("plain names left: %s", enc)
+	}
+	if !a.Accepts(enc) || b.Accepts(enc) {
+		t.Fatal("encoded payload must read as its own build's only")
+	}
+	dec, err := a.Decode(enc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var x, y any
+	json.Unmarshal([]byte(plain), &x)
+	json.Unmarshal(dec, &y)
+	if !reflect.DeepEqual(x, y) {
+		t.Fatalf("round trip:\n%s\n%s", plain, dec)
+	}
+}

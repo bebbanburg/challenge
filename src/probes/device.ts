@@ -33,19 +33,16 @@ export function textDelta(): number {
   } catch (e) { return 0; }
 }
 
-// x86 FPUs return a negative default NaN for 0/0, ARM a positive one, so
-// an iOS or Android UA on an x86 CPU is an emulator or a desktop.
+// x86 FPUs return a negative default NaN for Infinity - Infinity, ARM a
+// positive one, so an iOS or Android UA on an x86 CPU is an emulator or a
+// desktop. Engines that canonicalise NaN read as ARM: a miss, never a false hit.
 // @see https://github.com/crowdsecurity/sec-lists/blob/master/web/custom-bot-detections/cpu-arch-v1.js
 export function cpuArch(): string {
   try {
-    var b = atob("AGFzbQEAAAABBAFgAAADAgEABQMBAAEHDQIDbWVtAgADcnVuAAAKFAESAEEAQwAAAABDAAAAAJU4AgAL");
-    var u = new Uint8Array(b.length);
-    for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
-    var inst = new WebAssembly.Instance(new WebAssembly.Module(u), {});
-    var ex = inst.exports as { run: () => void; mem: WebAssembly.Memory };
-    ex.run();
-    var hi = new Uint8Array(ex.mem.buffer, 0, 4)[3];
-    return hi === 0xff ? "x86" : hi === 0x7f ? "arm" : "";
+    var f = new Float32Array(1), u = new Uint8Array(f.buffer);
+    f[0] = Infinity;
+    f[0] = f[0] - f[0];
+    return u[3] === 0xff ? "x86" : u[3] === 0x7f ? "arm" : "";
   } catch (e) { return ""; }
 }
 
@@ -88,7 +85,7 @@ export function timerStep(): number {
   } catch (e) { return 0; }
 }
 
-function timeout<T>(ms: number): Promise<T | null> {
+export function timeout<T>(ms: number): Promise<T | null> {
   return new Promise(function (r) { setTimeout(function () { r(null); }, ms); });
 }
 
@@ -112,7 +109,8 @@ export function permsGranted(): Promise<number> {
   try {
     if (!navigator.permissions || !navigator.permissions.query) return Promise.resolve(0);
     return Promise.all(["geolocation", "camera", "microphone", "notifications"].map(function (n) {
-      return navigator.permissions.query({ name: n as PermissionName }).then(function (p) { return p.state === "granted" ? 1 : 0; }, function () { return 0; });
+      return Promise.race([navigator.permissions.query({ name: n as PermissionName }), timeout<null>(1500)])
+        .then(function (p) { return p && p.state === "granted" ? 1 : 0; }, function () { return 0; });
     })).then(function (a) { return a.reduce(function (x: number, y: number) { return x + y; }, 0); }, function () { return 0; });
   } catch (e) { return Promise.resolve(0); }
 }
