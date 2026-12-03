@@ -17,6 +17,7 @@ var T0 = performance.now();
 const VERIFY = "/.bebbanburg/verify";
 const ERROR = "/.bebbanburg/e";
 const RELOADS = "ab-reloads";
+const PASSES = "ab-passes";
 
 var L: { [k: string]: string } | null = null;
 // The server's wording in the visitor's language (the ab-l meta), else English.
@@ -33,6 +34,7 @@ const OFFLINE = tr("offline", "Couldn't reach the server. Check your connection,
 const STUCK = tr("stuck", "This is taking too long. Please reload the page.");
 const BUSY = tr("busy", "The site is very busy right now. Please try again in a minute.");
 const LOOP = tr("loop", "The check keeps starting over. Please try another browser, or send the reference below to the site owner.");
+const COOKIES = tr("cookies", "Your browser is blocking cookies, so the check can't remember that you passed. Allow cookies for this site, then reload the page.");
 
 function meta(name: string): string {
   return (document.querySelector('meta[name="' + name + '"]') as HTMLMetaElement).content;
@@ -81,9 +83,17 @@ function reload() {
   location.reload();
 }
 
+// A pass that comes straight back to the check means the clearance cookie
+// was dropped (blocked cookies, a proxy stripping Set-Cookie): stop instead
+// of solving forever.
 function done(ret?: string) {
   stopTimers();
-  try { sessionStorage.removeItem(RELOADS); } catch (e) {}
+  try {
+    sessionStorage.removeItem(RELOADS);
+    var v = JSON.parse(sessionStorage.getItem(PASSES) || "null"), n = v && Date.now() - v.t < 300000 ? v.n : 0;
+    if (n >= 2) { sessionStorage.removeItem(PASSES); report("pass-loop", COOKIES); return; }
+    sessionStorage.setItem(PASSES, JSON.stringify({ n: n + 1, t: v && n ? v.t : Date.now() }));
+  } catch (e) {}
   location.replace(ret || "/");
 }
 
@@ -102,7 +112,7 @@ function claims(tok: string): { n?: string; d?: number; x?: number; m?: number; 
   } catch (e) { return {}; }
 }
 
-interface Reply { ok?: boolean; return?: string; button?: string; probe?: string; retry?: boolean; busy?: boolean; ref?: string }
+interface Reply { ok?: boolean; return?: string; button?: string; probe?: string; retry?: boolean; busy?: boolean; ref?: string; nc?: boolean }
 interface Answer { status: number; j: Reply | null }
 
 var NET = {};
@@ -169,6 +179,7 @@ function handle(a: Answer) {
   var j = a.j;
   if (j && j.ok) { done(j.return); return; }
   if (dead) return;
+  if (j && j.nc) { fail(COOKIES, j.ref); return; }
   if (j && j.button) { offerContinue(j.button, j.probe || ""); return; }
   if (j && j.retry) { reload(); return; }
   if (!j) { report("reply", FAILED); return; }

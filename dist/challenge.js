@@ -1920,6 +1920,7 @@
 	const VERIFY = "/.bebbanburg/verify";
 	const ERROR = "/.bebbanburg/e";
 	const RELOADS = "ab-reloads";
+	const PASSES = "ab-passes";
 	var L = null;
 	function tr(k, en) {
 		if (!L) try {
@@ -1936,6 +1937,7 @@
 	const STUCK = tr("stuck", "This is taking too long. Please reload the page.");
 	const BUSY = tr("busy", "The site is very busy right now. Please try again in a minute.");
 	const LOOP = tr("loop", "The check keeps starting over. Please try another browser, or send the reference below to the site owner.");
+	const COOKIES = tr("cookies", "Your browser is blocking cookies, so the check can't remember that you passed. Allow cookies for this site, then reload the page.");
 	function meta(name) {
 		return document.querySelector("meta[name=\"" + name + "\"]").content;
 	}
@@ -1992,6 +1994,16 @@
 		stopTimers();
 		try {
 			sessionStorage.removeItem(RELOADS);
+			var v = JSON.parse(sessionStorage.getItem(PASSES) || "null"), n = v && Date.now() - v.t < 3e5 ? v.n : 0;
+			if (n >= 2) {
+				sessionStorage.removeItem(PASSES);
+				report("pass-loop", COOKIES);
+				return;
+			}
+			sessionStorage.setItem(PASSES, JSON.stringify({
+				n: n + 1,
+				t: v && n ? v.t : Date.now()
+			}));
 		} catch (e) {}
 		location.replace(ret || "/");
 	}
@@ -2122,6 +2134,10 @@
 			return;
 		}
 		if (dead) return;
+		if (j && j.nc) {
+			fail(COOKIES, j.ref);
+			return;
+		}
 		if (j && j.button) {
 			offerContinue(j.button, j.probe || "");
 			return;
